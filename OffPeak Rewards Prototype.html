@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OffPeak Rewards Prototype</title>
+<meta name="claude:search" content="A clickable prototype of a transit rewards app. Log pretend off-peak trips, earn points, redeem made-up local deals and collect draw entries. A phone-style app with a colour-coded day timeline.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17211b;--mute:#5d6b62;--go:#16794a;--mid:#e3a81c;--stop:#c8402f}
+@media(prefers-color-scheme:dark){:root{--bg:#101512;--card:#1a221d;--ink:#eaf1ec;--mute:#9fada4;--go:#2fa56a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:430px;margin:auto;padding:16px 16px 90px}
+h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:18px 0 8px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 3px #0002}
+small,.mute{color:var(--mute)}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 14px;background:var(--go);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--go);border:1.5px solid var(--go)}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bar{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:8px 0 2px;position:relative}
+input[type=range]{width:100%;accent-color:var(--go)}
+.big{font-size:38px;font-weight:800}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);box-shadow:0 -1px 4px #0002}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:16px 2px}
+nav button[aria-current=true]{color:var(--go)}
+.code{font:800 30px monospace;letter-spacing:4px;text-align:center;border:2px dashed var(--go);border-radius:10px;padding:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{padding:6px 10px;font-size:14px}
+select{display:block;width:100%;font:inherit;padding:8px;border-radius:8px;background:var(--card);color:var(--ink)}
+progress{display:block;width:100%;height:12px;margin:8px 0;accent-color:var(--go)}
+.wallet{background:linear-gradient(135deg,#0f5c38,#1f9a63);color:#fff}.wallet small{color:#e3f5ea}
+nav button{font-size:13px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='offpeak1';
+const fresh={ok:null,tab:'Home',time:480,pts:0,entries:0,trips:0,today:0,day:1,msg:'',codes:[],mode:'Subway',from:0,to:3,log:[],won:''};
+const modes={Subway:'#c99a00',Bus:'#c8402f',Streetcar:'#8a4fc0','GO train':'#16794a'};
+const lines={Subway:[['Campus',30,30],['Maple',90,50],['Central',150,80],['Market',210,95],['Harbour',290,130]],Bus:[['Campus',30,30],['Hillside',40,95],['Library',110,120],['Market',210,95],['Park',295,50]],Streetcar:[['West End',20,110],['Library',110,120],['Central',150,80],['Market',210,95],['East Gate',300,95]],'GO train':[['Northfield',60,15],['Maple',90,50],['Central',150,80],['Harbour',290,130],['Lakeshore',310,155]]};
+const left=()=>30-((S.day-1)%30);
+const add=(t,n)=>{S.pts+=n;S.log.unshift([S.day,t,n]);S.log=S.log.slice(0,20)};
+function map(){const l=lines[S.mode],a=Math.min(S.from,S.to),b=Math.max(S.from,S.to),seg=l.slice(a,b+1);if(S.from>S.to)seg.reverse();const pt=x=>x.map(p=>p[1]+','+p[2]).join(' '),c=modes[S.mode];
+return `<svg viewBox="0 0 340 175" style="width:100%" role="img" aria-label="Demo ${S.mode} map from ${l[S.from][0]} to ${l[S.to][0]}"><polyline points="${pt(l)}" fill="none" stroke="${c}" stroke-width="3" opacity=".3"/>${seg.length>1?`<polyline points="${pt(seg)}" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle r="7" fill="currentColor"><animateMotion dur="3s" repeatCount="indefinite" path="M${seg.map(p=>p[1]+','+p[2]).join(' L')}"/></circle>`:''}${l.map((p,i)=>`<circle cx="${p[1]}" cy="${p[2]}" r="5" fill="var(--card)" stroke="${c}" stroke-width="3"/><text x="${p[1]}" y="${p[2]-9}" font-size="10" text-anchor="middle" fill="currentColor" font-weight="${i===S.from||i===S.to?800:400}">${p[0]}</text>`).join('')}</svg>`}
+const pick=(id,label)=>`<label style="flex:1"><small>${label}</small><select id="${id}">${lines[S.mode].map((p,i)=>`<option value="${i}" ${S[id]===i?'selected':''}>${p[0]}</option>`).join('')}</select></label>`;
+let S={...fresh};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const zones=[[300,390,15,'Early bird','go'],[390,420,5,'Almost busy','mid'],[420,570,0,'Morning rush','stop'],[570,900,10,'Off-peak','go'],[900,1140,0,'Evening rush','stop'],[1140,1440,10,'Evening off-peak','go']];
+const zone=t=>zones.find(z=>t>=z[0]&&t<z[1])||zones[5];
+const fmt=t=>{const h=Math.floor(t/60)%24;return (h%12||12)+':'+String(t%60).padStart(2,'0')+(h<12?' a.m.':' p.m.')};
+const rewards=[['Coffee','Demo: Bean Stop Café',30],['Lunch deal','Demo: Campus Wrap Co.',60],['Student deal','Demo: Page & Print',45],['$5 gift card','Demo sponsor',100]];
+const deals=[['2-for-1 bubble tea','Demo: Pearl Corner','Today only',40],['Half-price bagel','Demo: Morning Ring','This week',25]];
+const offer=(n,s,c)=>`<div class="card row"><div><b>${n}</b><br><small>${s} · ${c} points</small></div><button data-buy="${n}" data-cost="${c}" ${S.pts<c?'disabled':''}>Redeem</button></div>`;
+const views={
+Home(){const z=zone(S.time),full=S.today>=2;return `<h1>OffPeak</h1><small>Travel in green, earn more. Day ${S.day}</small>
+<div class="card row"><div><div class="big">${S.pts}</div><small>points in wallet</small></div><div style="text-align:right"><b>${left()} days</b> <small>to raffle</small><br><b>${S.entries}</b> <small>entries</small></div></div>
+<div class="card"><b>How are you travelling?</b><div class="chips">${Object.keys(modes).map(m=>`<button class="${m===S.mode?'':'alt'}" data-mode="${m}">${m}</button>`).join('')}</div><div class="row">${pick('from','From')}${pick('to','To')}</div>${map()}<small>Demo map with simplified, made-up routes</small></div>
+<div class="card"><b>When are you leaving?</b><div class="bar">${zones.map(z=>`<span style="flex:${z[1]-z[0]};background:var(--${z[4]})"></span>`).join('')}</div>
+<input type="range" id="time" min="300" max="1425" step="15" value="${S.time}" aria-label="Departure time">
+<div id="when"></div>
+<button id="trip" style="width:100%;margin-top:10px" ${full||S.from===S.to?'disabled':''}>${full?'Daily limit of 2 trips reached':S.from===S.to?'Pick two different stops':'Take pretend '+S.mode+' trip'}</button></div>
+${S.msg?`<div class="card" role="status">${S.msg}</div>`:''}
+<div class="row"><button class="alt" id="missed">Missing a trip?</button><button class="alt" id="next">Next day</button></div>
+<p><button class="alt" id="reset">Reset for next tester</button></p>`},
+Wallet(){const earned=S.trips*1,spent=S.codes.length,tiers=[['Bronze',0],['Silver',5],['Gold',15]],t=tiers.filter(x=>S.trips>=x[1]).pop(),nx=tiers.find(x=>x[1]>S.trips),goal=rewards.filter(r=>r[2]>S.pts).sort((a,b)=>a[2]-b[2])[0];return `<h1>Wallet</h1><div class="card wallet"><small>${t[0]} rider</small><div class="big">${S.pts} pts</div><small>Rewarded trips: ${earned} · Redeemed: ${spent}</small></div>
+<div class="card">${goal?`<b>${goal[2]-S.pts} points to ${goal[0]}</b><progress max="${goal[2]}" value="${S.pts}"></progress>`:'<b>You can redeem any reward</b>'}<small>${nx?`${nx[1]-S.trips} more trips to reach ${nx[0]} status`:'Top status reached'}</small></div>
+<h2>How points work</h2><div class="card">Early bird: +15<br>Off-peak: +10<br>Almost busy: +5<br>Rush hour: 0<br>Every 3rd rewarded trip: +10 bonus<br>Limit: 2 trips a day</div>
+<h2>Activity</h2><div class="card">${S.log.length?S.log.map(x=>`<div class="row"><span><small>Day ${x[0]}</small> ${x[1]}</span><b>${x[2]>0?'+':''}${x[2]}</b></div>`).join(''):'<span class="mute">No activity yet</span>'}</div>`},
+Rewards(){return `<h1>Choose your reward</h1><small>You have ${S.pts} points. Businesses are made up.</small>${rewards.map(r=>offer(...r)).join('')}
+<h2>My codes</h2>${S.codes.length?S.codes.map(c=>`<div class="card"><b>${c[0]}</b><div class="code">${c[1]}</div><small>Show the cashier (demo code)</small></div>`).join(''):'<p class="mute">Redeem a reward to get a code.</p>'}`},
+Deals(){return `<h1>Deals near you</h1><small>Limited-time offers from made-up businesses</small>${deals.map(d=>offer(d[0],d[1]+' · '+d[2],d[3])).join('')}`},
+Draw(){return `<h1>Monthly raffle</h1><div class="card" style="text-align:center"><div class="big">${left()}</div><small>days until the draw</small><progress max="30" value="${30-left()}"></progress></div>
+<div class="card"><b>Grand prize: one month of transit fare</b><p class="mute">Demo only. Each rewarded trip earns one entry. You have ${S.entries}.</p>
+${S.won?`<div class="code" role="status">YOU WON<br><small>${S.won}</small></div>`:left()===1?`<button id="run" ${S.entries?'':'disabled'}>${S.entries?'Run the draw':'Take a trip to get an entry'}</button>`:'<button class="alt" id="skip">Demo: skip to draw day</button>'}</div>
+<small>In this demo, a tester with an entry always wins.</small>`}};
+function when(){const z=zone(S.time);document.getElementById('when').innerHTML=`<b>${fmt(S.time)}</b> · ${z[3]} · <b>+${z[2]} points</b>`}
+function draw(){const a=document.getElementById('app'),n=document.getElementById('nav');
+if(S.ok===null){n.hidden=true;a.innerHTML=`<h1>Before you start</h1><div class="card"><b>Allow trip tracking?</b><p>The real app would record only your trip time and station to confirm off-peak travel. This prototype tracks nothing.</p><div class="row"><button data-ok="1">Allow</button><button class="alt" data-ok="0">Don't allow</button></div></div>`;return}
+n.hidden=false;a.innerHTML=views[S.tab]();n.innerHTML=Object.keys(views).map(k=>`<button data-tab="${k}" aria-current="${k===S.tab}">${k}</button>`).join('');if(S.tab==='Home')when()}
+addEventListener('change',e=>{const i=e.target.id;if(i==='from'||i==='to'){S[i]=+e.target.value;save();draw()}});
+addEventListener('input',e=>{if(e.target.id==='time'){S.time=+e.target.value;when();save()}});
+addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.ok!==undefined){S.ok=d.ok==='1';S.msg=S.ok?'':'Tracking is off. Trips need to be reported by hand.'}
+else if(d.mode){S.mode=d.mode}
+else if(b.id==='skip'){S.day+=left()-1;S.today=0;S.msg=''}
+else if(b.id==='run'&&S.entries){S.won='One month of transit fare (demo)';S.log.unshift([S.day,'Won the raffle',0])}
+else if(d.tab){S.tab=d.tab;scrollTo(0,0)}
+else if(b.id==='trip'){const p=zone(S.time)[2];
+if(!S.ok)S.msg='Tracking is off, so this trip was not confirmed. Use “Missing a trip?”.';
+else{S.today++;if(p){S.entries++;S.trips++;add(S.mode+' trip',p);const bonus=S.trips%3===0?10:0;if(bonus)add('3-trip bonus',bonus);S.msg=`<b>Trip confirmed: +${p} points</b> and 1 draw entry${bonus?'. 3-trip bonus: +10!':''}`}else S.msg='Rush-hour trip: no points. Try a green time.'}}
+else if(b.id==='missed')S.msg='Report sent for review (demo). No points are added until it is checked.';
+else if(b.id==='next'){if(left()===1){S.entries=0;S.won=''}S.day++;S.today=0;S.msg=''}
+else if(b.id==='reset')S={...fresh,codes:[],log:[]};
+else if(d.buy&&S.pts>=+d.cost){add('Redeemed '+d.buy,-d.cost);S.codes.unshift([d.buy,'OP-'+Math.random().toString(36).slice(2,6).toUpperCase()]);S.tab='Rewards';scrollTo(0,0)}
+save();draw()});
+function start(h){try{S={...fresh,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}if(h&&h.tab)S=h;draw()}
+window.claude?.hot?.snapshot(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
